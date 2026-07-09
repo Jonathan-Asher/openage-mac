@@ -1,4 +1,4 @@
-// Copyright 2023-2024 the openage authors. See copying.md for legal info.
+// Copyright 2023-2026 the openage authors. See copying.md for legal info.
 
 #pragma once
 
@@ -134,6 +134,13 @@ private:
 	 * Video/audio/input management. Can be nullptr in headless mode.
 	 */
 	std::shared_ptr<presenter::Presenter> presenter;
+
+	/**
+	 * Window settings for the presenter. Stored so that the presenter can be
+	 * launched from loop() on platforms where it has to run on the process
+	 * main thread (macOS).
+	 */
+	renderer::window_settings window_settings;
 };
 
 } // namespace engine

@@ -17,6 +17,37 @@ import sys
 from .log import set_loglevel, verbosity_to_level, ENV_VERBOSITY
 
 
+def init_multiprocessing():
+    """
+    Configure multiprocessing so that worker processes bootstrap correctly,
+    including when running from an embedded interpreter (the cython --embed
+    'run' binary, or a bundled app).
+    """
+    # Required for Windows executables (and apparently macOS too)
+    # https://docs.python.org/3/library/multiprocessing.html#multiprocessing.freeze_support
+    # https://pyinstaller.org/en/latest/common-issues-and-pitfalls.html#multi-processing
+    multiprocessing.freeze_support()
+
+    if multiprocessing.get_start_method(allow_none=True) is None:
+        # openage is complicated and multithreaded; better not use fork.
+        multiprocessing.set_start_method('spawn')
+
+    if not os.path.basename(sys.executable).startswith("python"):
+        # sys.executable is not a real Python interpreter, e.g. the
+        # cython --embed 'run' binary. The spawn start method re-executes
+        # sys.executable with interpreter bootstrap arguments that such a
+        # binary cannot understand, so worker startup dies (EOFError when
+        # e.g. multiprocessing.Manager starts). Point multiprocessing at
+        # the interpreter whose runtime we embed instead.
+        interpreter = os.path.join(
+            sys.base_prefix,
+            "bin",
+            f"python{sys.version_info.major}.{sys.version_info.minor}"
+        )
+        if os.path.isfile(interpreter):
+            multiprocessing.set_executable(interpreter)
+
+
 def print_version():
     """
     The default version printer, unfortunately, inserts newlines.
@@ -65,6 +96,11 @@ def add_dll_search_paths(dll_paths: list[str]):
 
 def main(argv=None):
     """ Top-level argparsing; invokes subparser for all submodules. """
+    # must happen before any multiprocessing use; main() is also the entry
+    # point of the embedded 'run' binary (run.py), which does not pass
+    # through the __main__ guard below.
+    init_multiprocessing()
+
     cli = argparse.ArgumentParser(
         "openage",
         description=("free age of empires II engine clone")
@@ -190,12 +226,6 @@ def main(argv=None):
 
 
 if __name__ == '__main__':
-    # Required for Windows executables (and apparently macOS too)
-    # https://docs.python.org/3/library/multiprocessing.html#multiprocessing.freeze_support
-    # https://pyinstaller.org/en/latest/common-issues-and-pitfalls.html#multi-processing
-    multiprocessing.freeze_support()
-
-    # openage is complicated and multithreaded; better not use fork.
-    multiprocessing.set_start_method('spawn')
-
+    # multiprocessing setup happens in main() so that the embedded 'run'
+    # binary (which calls main() directly) gets it as well.
     sys.exit(main())

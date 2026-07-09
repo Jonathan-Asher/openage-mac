@@ -1,4 +1,4 @@
-// Copyright 2023-2024 the openage authors. See copying.md for legal info.
+// Copyright 2023-2026 the openage authors. See copying.md for legal info.
 
 #include "engine.h"
 
@@ -54,6 +54,11 @@ Engine::Engine(mode mode,
 	});
 
 	// if presenter is used, run it in a separate thread
+	//
+	// on macOS this is not possible: AppKit (used by Qt's cocoa platform
+	// plugin) only allows windowing and event processing on the process
+	// main thread. the presenter is run from loop() there instead.
+#ifndef __APPLE__
 	if (this->run_mode == mode::FULL) {
 		this->threads.emplace_back([&]() {
 			this->presenter->run(window_settings);
@@ -64,12 +69,38 @@ Engine::Engine(mode mode,
 			this->running = false;
 		});
 	}
+#else
+	this->window_settings = window_settings;
+#endif
 
 	log::log(INFO << "Using " << this->threads.size() + 1 << " threads "
 	              << "(" << std::jthread::hardware_concurrency() << " available)");
 }
 
 void Engine::loop() {
+#ifdef __APPLE__
+	if (this->run_mode == mode::FULL) {
+		// run the game simulation in a background thread instead of the
+		// main thread, which the presenter occupies on this platform
+		this->threads.emplace_back([&]() {
+			this->simulation->run();
+
+			// After stopping, clean up the simulation
+			this->simulation.reset();
+		});
+
+		// the presenter must run on the process main thread on macOS
+		// (it stops the simulation and the time loop on window close)
+		this->presenter->run(this->window_settings);
+
+		// Make sure that the presenter gets destructed in the same thread
+		// otherwise OpenGL complains about missing contexts
+		this->presenter.reset();
+		this->running = false;
+		return;
+	}
+#endif
+
 	// Run the main game simulation loop:
 	this->simulation->run();
 

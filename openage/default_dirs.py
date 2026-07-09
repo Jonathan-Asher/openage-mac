@@ -1,4 +1,4 @@
-# Copyright 2017-2023 the openage authors. See copying.md for legal info.
+# Copyright 2017-2026 the openage authors. See copying.md for legal info.
 
 """
 
@@ -43,6 +43,20 @@ WINDOWS_DIRS = {
 }
 
 
+# macOS-specific dirs following Apple's File System Programming Guide:
+# https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/FileSystemProgrammingGuide/MacOSXDirectories/MacOSXDirectories.html
+#
+# XDG environment variables take precedence when set, so users coming
+# from Linux conventions (e.g. Homebrew setups) can override the defaults.
+DARWIN_DIRS = {
+    "config_home": ("XDG_CONFIG_HOME", ("{HOME}/Library/Application Support", {"HOME"})),
+    "data_home": ("XDG_DATA_HOME", ("{HOME}/Library/Application Support", {"HOME"})),
+    "data_dirs": ("XDG_DATA_DIRS", ("/Library/Application Support", {})),
+    "config_dirs": ("XDG_CONFIG_DIRS", ("/Library/Application Support", {})),
+    "cache_home": ("XDG_CACHE_HOME", ("{HOME}/Library/Caches", {"HOME"})),
+}
+
+
 def get_dir(which):
     """
     Returns directories used for data and config storage.
@@ -55,7 +69,7 @@ def get_dir(which):
         platform_table = LINUX_DIRS
 
     elif sys.platform.startswith("darwin"):
-        raise RuntimeError("macOS not really supported")
+        platform_table = DARWIN_DIRS
 
     elif sys.platform.startswith("win32"):
         platform_table = WINDOWS_DIRS

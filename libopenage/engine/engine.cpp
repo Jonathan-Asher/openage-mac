@@ -80,6 +80,11 @@ Engine::Engine(mode mode,
 void Engine::loop() {
 #ifdef __APPLE__
 	if (this->run_mode == mode::FULL) {
+		// keep local references so the subsystems stay alive and reachable
+		// even while the worker threads reset the engine's own members
+		auto simulation = this->simulation;
+		auto time_loop = this->time_loop;
+
 		// run the game simulation in a background thread instead of the
 		// main thread, which the presenter occupies on this platform
 		this->threads.emplace_back([&]() {
@@ -91,11 +96,28 @@ void Engine::loop() {
 
 		// the presenter must run on the process main thread on macOS
 		// (it stops the simulation and the time loop on window close)
-		this->presenter->run(this->window_settings);
+		try {
+			this->presenter->run(this->window_settings);
+		}
+		catch (...) {
+			// stop the subsystems so the worker threads exit, and join
+			// them before stack unwinding destroys the engine members
+			// they are still using
+			simulation->stop();
+			time_loop->stop();
+			this->join_threads();
+			this->presenter.reset();
+			this->running = false;
+			throw;
+		}
 
 		// Make sure that the presenter gets destructed in the same thread
 		// otherwise OpenGL complains about missing contexts
 		this->presenter.reset();
+
+		// the worker threads must not outlive loop(): they reference
+		// engine members that are destroyed when the engine goes away
+		this->join_threads();
 		this->running = false;
 		return;
 	}
@@ -108,6 +130,14 @@ void Engine::loop() {
 	this->simulation.reset();
 	if (this->run_mode != mode::FULL) {
 		this->running = false;
+	}
+}
+
+void Engine::join_threads() {
+	for (auto &thread : this->threads) {
+		if (thread.joinable()) {
+			thread.join();
+		}
 	}
 }
 

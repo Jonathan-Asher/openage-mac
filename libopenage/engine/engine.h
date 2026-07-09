@@ -101,6 +101,12 @@ public:
 
 private:
 	/**
+	 * Join all worker threads. Used to make sure they cannot outlive
+	 * the engine members they reference.
+	 */
+	void join_threads();
+
+	/**
 	 * The run mode to use.
 	 */
 	mode run_mode;

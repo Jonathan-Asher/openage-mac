@@ -41,6 +41,15 @@ jobs:
           key: '${{ matrix.os }}-ccache-${{ steps.timestamp.outputs.timestamp }}'
           restore-keys: |
             ${{ matrix.os }}-ccache-
+      - name: Select newest installed Xcode
+        # macos-14's default Xcode (15.4) ships an Apple clang that fails to
+        # link openage's C++20 (undefined ConstMap template symbols); the
+        # newest Xcode on the image links fine.
+        run: |
+          NEWEST=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          echo "selecting ${NEWEST}"
+          sudo xcode-select -s "${NEWEST}/Contents/Developer"
+          clang++ --version
       - name: Brew update-reset
         run: brew update-reset
       - name: Brew update

@@ -5,7 +5,12 @@ jobs:
   # https://docs.github.com/en/actions/reference/software-installed-on-github-hosted-runners
   # we install stuff not already there
   macos-build:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # both are arm64 (Apple Silicon) runners
+        os: [macos-14, macos-15]
+    runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout sources
         uses: actions/checkout@v4
@@ -25,17 +30,17 @@ jobs:
           path: |
             ~/Library/Caches/pip
             ~/Library/Caches/Homebrew
-          key: '${{ runner.os }}-deps-${{ steps.timestamp.outputs.timestamp }}'
+          key: '${{ matrix.os }}-deps-${{ steps.timestamp.outputs.timestamp }}'
           restore-keys: |
-            ${{ runner.os }}-deps-
+            ${{ matrix.os }}-deps-
       - name: Cache ccache dir
         uses: actions/cache@v4
         id: cache-ccache
         with:
           path: ~/Library/Caches/ccache
-          key: '${{ runner.os }}-ccache-${{ steps.timestamp.outputs.timestamp }}'
+          key: '${{ matrix.os }}-ccache-${{ steps.timestamp.outputs.timestamp }}'
           restore-keys: |
-            ${{ runner.os }}-ccache-
+            ${{ matrix.os }}-ccache-
       - name: Brew update-reset
         run: brew update-reset
       - name: Brew update
@@ -59,3 +64,17 @@ jobs:
         run: make -j$(sysctl -n hw.logicalcpu) VERBOSE=1
       - name: Test
         run: make test
+      - name: Version banner
+        run: cd bin && ./run --version | tee /tmp/openage-version.txt
+      - name: Converter smoke test (nyan API export, no game files)
+        run: |
+          mkdir -p /tmp/api-export
+          cd bin && ./run convert-export-api /tmp/api-export
+          NYAN_COUNT=$(find /tmp/api-export -name '*.nyan' | wc -l)
+          echo "exported ${NYAN_COUNT} nyan files"
+          test "${NYAN_COUNT}" -gt 100
+      - name: Upload build metadata
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-info-${{ matrix.os }}
+          path: /tmp/openage-version.txt

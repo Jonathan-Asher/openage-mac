@@ -1,0 +1,38 @@
+name: upstream-drift-canary
+# Weekly canary: merge upstream/master into mac/main and build.
+# A red run here means upstream moved in a way that breaks the Mac fork —
+# deal with it while the drift is one week old, not six months.
+on:
+  schedule:
+    - cron: '0 6 * * 1'  # Mondays 06:00 UTC
+  workflow_dispatch:
+
+jobs:
+  merge-and-build:
+    runs-on: macos-15
+    steps:
+      - name: Checkout mac/main
+        uses: actions/checkout@v4
+        with:
+          ref: mac/main
+          fetch-depth: 0
+      - name: Merge upstream/master (throwaway)
+        run: |
+          git config user.name "drift-canary"
+          git config user.email "drift-canary@invalid"
+          git remote add upstream https://github.com/SFTtech/openage.git
+          git fetch upstream master
+          git merge --no-edit upstream/master
+      - name: Brew update-reset
+        run: brew update-reset
+      - name: Install dependencies
+        run: |
+          brew install --cask font-dejavu
+          brew install --force ccache cmake python3 libepoxy freetype fontconfig harfbuzz opus opusfile qt6 libogg libpng toml11 eigen llvm flex make
+          pip3 install --upgrade --break-system-packages cython numpy mako lz4 pillow pygments setuptools toml
+      - name: Configure (brew LLVM, mirrors local dev setup)
+        run: ./configure --compiler="$(brew --prefix llvm)/bin/clang++" --mode=release --ccache --download-nyan
+      - name: Build
+        run: make -j$(sysctl -n hw.logicalcpu)
+      - name: Test
+        run: make test

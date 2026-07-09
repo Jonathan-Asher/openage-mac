@@ -1,4 +1,4 @@
-# Copyright 2021-2024 the openage authors. See copying.md for legal info.
+# Copyright 2021-2026 the openage authors. See copying.md for legal info.
 #
 # pylint: disable=too-many-arguments,too-many-locals
 """
@@ -18,7 +18,7 @@ from openage.convert.service import debug_info
 from openage.convert.service.export.load_media_cache import load_media_cache
 from openage.convert.value_object.read.media.blendomatic import Blendomatic
 from openage.convert.value_object.read.media_types import MediaType
-from openage.log import dbg, info, get_loglevel
+from openage.log import dbg, info, warn, get_loglevel
 from openage.util.strings import format_progress
 
 if typing.TYPE_CHECKING:
@@ -119,18 +119,37 @@ class MediaExporter:
                 )
 
             else:
-                MediaExporter._export_multithreaded(
-                    cur_export_requests,
-                    sourcedir,
-                    exportdir,
-                    read_data_func,
-                    export_func,
-                    handle_outqueue_func,
-                    itargs,
-                    kwargs,
-                    args.jobs,
-                    args.dll_manager,
-                )
+                try:
+                    MediaExporter._export_multithreaded(
+                        cur_export_requests,
+                        sourcedir,
+                        exportdir,
+                        read_data_func,
+                        export_func,
+                        handle_outqueue_func,
+                        itargs,
+                        kwargs,
+                        args.jobs,
+                        args.dll_manager,
+                    )
+
+                except (EOFError, OSError):
+                    # worker process bootstrap failed before any export ran,
+                    # e.g. because sys.executable cannot start interpreter
+                    # children (embedded binary without a resolvable
+                    # interpreter). export everything in-process instead.
+                    warn("Multi-process media export failed to start; "
+                         "falling back to single-threaded export")
+                    MediaExporter._export_singlethreaded(
+                        cur_export_requests,
+                        sourcedir,
+                        exportdir,
+                        read_data_func,
+                        export_func,
+                        handle_outqueue_func,
+                        itargs,
+                        kwargs
+                    )
 
         if args.debug_info > 5:
             cachedata = {}
